@@ -301,5 +301,5 @@ export const DSR_LIMITS = {
   /** 2금융권 (저축은행·보험·캐피탈) DSR 한도 (%) */
   tier2BankLimit: 50,
   /** 스트레스 DSR 가산금리 선택 프리셋 (%) */
-  stressRatePresets: [0, 0.75, 1.5] as const,
+  stressRatePresets: [0, 0.75, 1.5, 3] as const,
 } as const;

@@ -25,6 +25,13 @@ const LOAN_PRESETS: PresetOption[] = [
   { label: "+1천만", amount: 10_000_000 },
 ];
 
+const STRESS_RATE_LABELS: Record<StressRateOption, { title: string; target: string }> = {
+  0: { title: "0%", target: "미적용" },
+  0.75: { title: "+0.75%", target: "지방 주담대" },
+  1.5: { title: "+1.5%", target: "신용·기타대출 등" },
+  3: { title: "+3.0%", target: "수도권·규제지역 변동형 주담대" },
+};
+
 export function DsrCalculator() {
   const [annualIncome, setAnnualIncome] = useState<number>(70_000_000);
   const [loanAmount, setLoanAmount] = useState<number>(350_000_000);
@@ -40,21 +47,48 @@ export function DsrCalculator() {
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
-    const qIncome = Number(sp.get("income"));
-    const qLoan = Number(sp.get("loan"));
-    const qPrice = Number(sp.get("price"));
-    const qRate = Number(sp.get("rate"));
-    const qYears = Number(sp.get("years"));
-    const qStress = Number(sp.get("stress"));
+    const rawIncome = sp.get("income");
+    const rawLoan = sp.get("loan");
+    const rawPrice = sp.get("price");
+    const rawRate = sp.get("rate");
+    const rawYears = sp.get("years");
+    const rawStress = sp.get("stress");
 
-    if (Number.isFinite(qIncome) && qIncome > 0) setAnnualIncome(Math.round(qIncome));
-    if (Number.isFinite(qLoan) && qLoan > 0) setLoanAmount(Math.round(qLoan));
-    else if (Number.isFinite(qPrice) && qPrice > 0) {
-      setLoanAmount(Math.round(qPrice * 0.6));
+    if (rawIncome !== null && rawIncome.trim() !== "") {
+      const qIncome = Number(rawIncome);
+      if (Number.isFinite(qIncome) && qIncome > 0) {
+        setAnnualIncome(Math.round(qIncome));
+      }
     }
-    if (Number.isFinite(qRate) && qRate > 0 && qRate <= 20) setInterestRate(qRate);
-    if (Number.isFinite(qYears) && qYears >= 1 && qYears <= 50) setLoanYears(Math.round(qYears));
-    if (qStress === 0 || qStress === 0.75 || qStress === 1.5) setStressRate(qStress);
+    if (rawLoan !== null && rawLoan.trim() !== "") {
+      const qLoan = Number(rawLoan);
+      if (Number.isFinite(qLoan) && qLoan > 0) {
+        setLoanAmount(Math.round(qLoan));
+      }
+    } else if (rawPrice !== null && rawPrice.trim() !== "") {
+      const qPrice = Number(rawPrice);
+      if (Number.isFinite(qPrice) && qPrice > 0) {
+        setLoanAmount(Math.round(qPrice * 0.6));
+      }
+    }
+    if (rawRate !== null && rawRate.trim() !== "") {
+      const qRate = Number(rawRate);
+      if (Number.isFinite(qRate) && qRate >= 0 && qRate <= 20) {
+        setInterestRate(qRate);
+      }
+    }
+    if (rawYears !== null && rawYears.trim() !== "") {
+      const qYears = Number(rawYears);
+      if (Number.isFinite(qYears) && qYears >= 1 && qYears <= 50) {
+        setLoanYears(Math.round(qYears));
+      }
+    }
+    if (rawStress !== null && rawStress.trim() !== "") {
+      const qStress = Number(rawStress);
+      if (qStress === 0 || qStress === 0.75 || qStress === 1.5 || qStress === 3) {
+        setStressRate(qStress);
+      }
+    }
     setHydrated(true);
   }, []);
 
@@ -164,7 +198,7 @@ export function DsrCalculator() {
               <input
                 id="dsr-rate"
                 type="number"
-                step={0.1}
+                step="any"
                 min={0}
                 max={20}
                 value={interestRate}
@@ -237,21 +271,35 @@ export function DsrCalculator() {
           <span className="text-sm font-semibold text-slate-800">
             스트레스 DSR 가산금리 옵션
           </span>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {DSR_LIMITS.stressRatePresets.map((presetRate) => (
-              <button
-                key={presetRate}
-                type="button"
-                onClick={() => setStressRate(presetRate)}
-                className={`rounded-xl border px-2.5 py-2.5 text-xs font-semibold transition-colors sm:text-sm ${
-                  stressRate === presetRate
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                {presetRate === 0 ? "0% (미적용)" : `+${presetRate}%`}
-              </button>
-            ))}
+          <div className="grid grid-cols-2 gap-2">
+            {DSR_LIMITS.stressRatePresets.map((presetRate) => {
+              const meta = STRESS_RATE_LABELS[presetRate];
+              return (
+                <button
+                  key={presetRate}
+                  type="button"
+                  onClick={() => setStressRate(presetRate)}
+                  className={`flex flex-col items-center justify-center rounded-xl border px-3 py-2.5 text-center transition-colors ${
+                    stressRate === presetRate
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <span className="text-xs font-bold sm:text-sm">
+                    {meta.title}
+                  </span>
+                  <span
+                    className={`mt-0.5 text-[11px] leading-tight ${
+                      stressRate === presetRate
+                        ? "text-slate-200"
+                        : "text-slate-500"
+                    }`}
+                  >
+                    {meta.target}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 

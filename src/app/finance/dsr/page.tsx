@@ -15,7 +15,7 @@ import { SITE_URL } from "@/lib/site";
 const PAGE_PATH = "/finance/dsr";
 const PAGE_TITLE = "[2026년 최신] 주담대·신용대출 DSR 및 월 상환액 계산기 (스트레스 DSR)";
 const PAGE_DESCRIPTION =
-  "연소득, 대출금액, 금리, 기간, 상환 방식(원리금균등·원금균등) 및 스트레스 DSR 가산금리(0%·0.75%·1.5%)를 반영해 예상 DSR 비율과 추가 대출 가능 여력을 계산하세요.";
+  "연소득, 대출금액, 금리, 기간, 상환 방식(원리금균등·원금균등) 및 스트레스 DSR 가산금리(0%·0.75%·1.5%·3.0% — 지방 주담대 0.75%, 수도권·규제지역 변동형 주담대 3.0%)를 반영해 예상 DSR 비율과 추가 대출 가능 여력을 계산하세요.";
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -102,11 +102,11 @@ export default function DsrPage() {
                   스트레스 DSR 가산금리
                 </p>
                 <p className="mt-1 text-lg font-bold text-slate-900">
-                  +0.75% ~ 1.5%
+                  +0.75% ~ 3.0%
                 </p>
                 <p className="mt-1 text-xs text-slate-600">
-                  한도 산정 시에만 가산되며 실제 납부 이자는 기본 금리
-                  기준입니다.
+                  지방 주담대 0.75%, 신용·기타대출 1.5%, 수도권·규제지역 변동형
+                  주담대 3.0%가 한도 산정 시에만 가산됩니다.
                 </p>
               </div>
             </div>

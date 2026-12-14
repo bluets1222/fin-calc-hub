@@ -74,7 +74,7 @@ export function calculateDsr(input: DsrInput): DsrResult {
   const loanYears = Math.max(1, Math.min(50, Math.round(input.loanYears)));
   const months = loanYears * 12;
   const existingAnnual = Math.max(0, Math.round(input.existingAnnualDebtService));
-  const appliedDsrRate = Math.round((interestRate + input.stressRate) * 100) / 100;
+  const appliedDsrRate = Math.round((interestRate + input.stressRate) * 10000) / 10000;
 
   let actualMonthlyPaymentAvg = 0;
   let actualFirstMonthPayment = 0;
@@ -164,9 +164,9 @@ export const DSR_FAQS: FaqEntry[] = [
       "DSR은 차주의 연소득 대비 모든 금융권 대출의 연간 원리금 상환액 비율입니다. 현재 총 대출액 1억 원을 초과하는 경우 시중은행(1금융권)은 DSR 40%, 저축은행·캐피탈·보험 등 제2금융권은 DSR 50% 규제가 적용됩니다.",
   },
   {
-    question: "스트레스 DSR 가산금리(0.75% / 1.5%)는 실제 이자에도 적용되나요?",
+    question: "스트레스 DSR 가산금리(0%·0.75%·1.5%·3.0%)는 실제 이자에도 적용되나요?",
     answer:
-      "아니요. 스트레스 DSR 가산금리는 향후 금리 상승 위험을 반영해 '대출 한도(DSR)'를 산정할 때만 더하는 가상의 금리입니다. 실제 매월 은행에 납부하는 대출 이자와 원리금은 약정된 기본 대출 금리 기준으로 계산됩니다.",
+      "아니요. 스트레스 DSR 가산금리는 향후 금리 상승 위험을 반영해 '대출 한도(DSR)'를 산정할 때만 더하는 심사 전용 금리입니다. 수도권·규제지역 변동형 주담대는 3.0%, 지방 주담대는 0.75%, 신용·기타대출 등은 1.5%가 적용되며, 실제 매월 은행에 납부하는 대출 이자와 원리금은 약정된 기본 대출 금리 기준으로 계산됩니다.",
   },
   {
     question: "원리금균등상환과 원금균등상환 중 어떤 방식이 한도에 유리한가요?",
