@@ -205,13 +205,55 @@ function mergeAndPruneTrades(existingItems, newItems, cutoffDate) {
 }
 
 /**
+ * applyStart / applyEnd와 오늘(KST) 날짜 기준으로 청약 상태와 D-Day를 계산합니다.
+ * keepExpired=true인 경우 30일이 지난 마감 건도 closed 상태로 유지합니다.
+ */
+function computeSubscriptionStatus(applyStart, applyEnd, todayStr, keepExpired = false) {
+  const daysToStart = diffDays(applyStart, todayStr);
+  const daysToEnd = diffDays(applyEnd, todayStr);
+  if (daysToStart === null || daysToEnd === null) return null;
+
+  if (daysToStart > 0) {
+    return { status: "upcoming", dDay: daysToStart };
+  }
+  if (daysToEnd >= 0) {
+    return { status: "active", dDay: daysToEnd };
+  }
+  if (keepExpired || daysToEnd >= -30) {
+    return { status: "closed", dDay: daysToEnd };
+  }
+  return null;
+}
+
+function sortSubscriptions(items) {
+  const order = { active: 0, upcoming: 1, closed: 2 };
+  return [...items].sort((a, b) => {
+    if (order[a.status] !== order[b.status]) {
+      return order[a.status] - order[b.status];
+    }
+    return String(a.applyStart ?? "").localeCompare(String(b.applyStart ?? ""));
+  });
+}
+
+function sanitizeErrorMessage(msg) {
+  return String(msg ?? "Unknown error").replace(/serviceKey=[^&\s]+/gi, "serviceKey=***");
+}
+
+/**
  * 1. 청약홈 분양정보 조회 API (ApplyhomeInfoDetailSvc)
  */
 async function syncSubscriptions() {
   console.log("[1/3] 청약홈 분양정보조회 API 수집 시작...");
   const todayStr = getKstTodayString();
+  const subFilePath = path.join(DATA_DIR, "subscriptions.json");
+  const existingFile = await readExistingJson(subFilePath);
+  const existingItems = Array.isArray(existingFile?.items) ? existingFile.items : [];
+  const existingCount = existingItems.length;
+
   const keyParam = buildServiceKeyParam(API_KEY);
   const allRows = [];
+  let hasFetchError = false;
+  let fetchErrorMsg = "";
 
   for (let page = 1; page <= 3; page++) {
     const url =
@@ -221,11 +263,16 @@ async function syncSubscriptions() {
     try {
       const text = await fetchWithRetry(url, `청약홈 p.${page}`);
       const json = JSON.parse(text);
+      if (json?.code && json.code < 0) {
+        throw new Error(`API 오류 코드(${json.code}): ${json.msg ?? ""}`);
+      }
       const rows = Array.isArray(json?.data) ? json.data : [];
       allRows.push(...rows);
       if (rows.length < 100) break;
     } catch (err) {
-      console.error(`[ERROR] 청약홈 p.${page} 실패:`, err.message);
+      hasFetchError = true;
+      fetchErrorMsg = sanitizeErrorMessage(err?.message);
+      console.error(`[ERROR] 청약홈 p.${page} 실패:`, fetchErrorMsg);
       break;
     }
   }
@@ -236,25 +283,8 @@ async function syncSubscriptions() {
     const applyEnd = normalizeDate(row.RCEPT_ENDDE);
     if (!applyStart || !applyEnd) continue;
 
-    const daysToStart = diffDays(applyStart, todayStr);
-    const daysToEnd = diffDays(applyEnd, todayStr);
-    if (daysToStart === null || daysToEnd === null) continue;
-
-    let status = null;
-    let dDay = null;
-
-    if (daysToStart > 0) {
-      status = "upcoming";
-      dDay = daysToStart;
-    } else if (daysToEnd >= 0) {
-      status = "active";
-      dDay = daysToEnd;
-    } else if (daysToEnd >= -30) {
-      status = "closed";
-      dDay = daysToEnd;
-    }
-
-    if (!status) continue;
+    const computed = computeSubscriptionStatus(applyStart, applyEnd, todayStr, false);
+    if (!computed) continue;
 
     filtered.push({
       id: String(row.PBLANC_NO ?? "").trim(),
@@ -267,34 +297,71 @@ async function syncSubscriptions() {
       applyEnd,
       winnerDate: normalizeDate(row.PRZWNER_PRESNATN_DE),
       moveInDate: String(row.MVN_PREARNGE_YM ?? "").trim() || null,
-      dDay,
-      status,
+      dDay: computed.dDay,
+      status: computed.status,
       url: String(row.PBLANC_URL ?? "").trim(),
     });
   }
 
-  const order = { active: 0, upcoming: 1, closed: 2 };
-  filtered.sort((a, b) => {
-    if (order[a.status] !== order[b.status]) {
-      return order[a.status] - order[b.status];
-    }
-    return a.applyStart.localeCompare(b.applyStart);
-  });
+  const shouldProtect =
+    allRows.length === 0 || filtered.length === 0 || hasFetchError;
+
+  if (shouldProtect) {
+    const reasons = [];
+    if (allRows.length === 0) reasons.push("allRows=0");
+    if (filtered.length === 0) reasons.push("filtered=0");
+    if (hasFetchError) reasons.push(`수집 오류(${fetchErrorMsg})`);
+
+    console.warn(
+      `[WARN] 청약홈 데이터 보호 발동 (${reasons.join(", ")}) | allRows=${allRows.length}, filtered=${filtered.length}, 기존 count=${existingCount}`
+    );
+
+    const recalculated = existingItems.map((item) => {
+      const computed = computeSubscriptionStatus(
+        item.applyStart,
+        item.applyEnd,
+        todayStr,
+        true
+      );
+      return computed
+        ? { ...item, status: computed.status, dDay: computed.dDay }
+        : item;
+    });
+    const preserved = sortSubscriptions(recalculated);
+
+    await fs.writeFile(
+      subFilePath,
+      JSON.stringify({
+        updatedAt: new Date().toISOString(),
+        baseDate: todayStr,
+        count: preserved.length,
+        items: preserved,
+      }),
+      "utf8"
+    );
+
+    console.log(
+      `[1/3] 청약홈 기존 데이터 유지 및 상태 재계산 완료: ${preserved.length}건`
+    );
+    return preserved;
+  }
+
+  const sorted = sortSubscriptions(filtered);
 
   // Minify 저장
   await fs.writeFile(
-    path.join(DATA_DIR, "subscriptions.json"),
+    subFilePath,
     JSON.stringify({
       updatedAt: new Date().toISOString(),
       baseDate: todayStr,
-      count: filtered.length,
-      items: filtered,
+      count: sorted.length,
+      items: sorted,
     }),
     "utf8"
   );
 
-  console.log(`[1/3] 청약홈 저장 완료: ${filtered.length}건`);
-  return filtered;
+  console.log(`[1/3] 청약홈 저장 완료: ${sorted.length}건`);
+  return sorted;
 }
 
 function extractRtmsItems(rawText) {

@@ -333,10 +333,19 @@ export async function getActiveSubscriptionStaticParams(): Promise<
   Array<{ id: string }>
 > {
   const data = await getSubscriptionsData();
-  if (!data) return [];
-  return data.items
+  if (!data || data.items.length === 0) {
+    return [{ id: "__placeholder__" }];
+  }
+
+  const activeOrUpcoming = data.items
     .filter((item) => item.status === "active" || item.status === "upcoming")
     .map((item) => ({ id: item.id }));
+
+  if (activeOrUpcoming.length > 0) {
+    return activeOrUpcoming;
+  }
+
+  return [{ id: data.items[0].id }];
 }
 
 export async function getSearchIndexData(): Promise<SearchIndexItem[]> {
